@@ -15,6 +15,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/cascade/CascadeTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
@@ -39,6 +40,7 @@ void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
   if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;
+  if (type == CrossPointSettings::CASCADE && BoardConfig::hasTouch()) type = CrossPointSettings::LYRA;
 
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
@@ -47,6 +49,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &BaseMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::COVER_GRID:
+    case CrossPointSettings::UI_THEME::UI_THEME_COUNT:
     case CrossPointSettings::UI_THEME::LYRA: {
       // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
@@ -69,6 +72,17 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<Lyra3CoversTheme>();
       currentMetrics = &Lyra3CoversMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::CASCADE: {
+      auto theme = makeUniqueNoThrow<CascadeTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: Cascade theme");
+        return;
+      }
+      currentTheme = std::move(theme);
+      currentMetrics = &CascadeMetrics::values;
+      LOG_DBG("UI", "Using Cascade theme");
+      break;
+    }
   }
   metricsValid = false;
 }

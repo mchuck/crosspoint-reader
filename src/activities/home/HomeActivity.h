@@ -14,6 +14,10 @@ class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;
+  // Book centred by themes that split cover and menu navigation; kept while the menu is
+  // selected. Written by loop(), read by render().
+  int carouselIndex = 0;
+  int coverRenderedIndex = -1;  // carouselIndex the stored cover snapshot shows
   bool recentsLoading = false;
   bool recentsLoaded = false;
   bool firstRenderDone = false;
