@@ -527,6 +527,77 @@ TEST_F(ChapterHtmlSlimParserTest, DivWithHiddenAttributeContentShouldBeSkipped) 
   ASSERT_EQ(parser.partWordBufferIndex, 0);
 }
 
+TEST_F(ChapterHtmlSlimParserTest, InvisibleInlineStylesAreSkipped) {
+  for (const char* style : {"font-size:1px", "font-size:0.75pt", "font-size:0.05em", "font-size:0", "font-size:0px",
+                            "visibility:hidden", "visibility:collapse"}) {
+    const XML_Char* attributes[] = {"style", style, nullptr};
+    parser.currentTextBlock = std::make_unique<ParsedText>();
+
+    parser.beginParse();
+    ChapterHtmlSlimParser::startElement(&parser, "p", nullptr);
+    ChapterHtmlSlimParser::characterData(&parser, "Before ", 7);
+    ChapterHtmlSlimParser::startElement(&parser, "span", attributes);
+    ChapterHtmlSlimParser::characterData(&parser, "[WATERMARK]", 11);
+    ChapterHtmlSlimParser::endElement(&parser, "span");
+    ChapterHtmlSlimParser::characterData(&parser, " After ", 7);
+
+    ASSERT_EQ(parser.currentTextBlock->size(), 2) << style;
+    EXPECT_EQ(parser.currentTextBlock->wordAt(0), "Before") << style;
+    EXPECT_EQ(parser.currentTextBlock->wordAt(1), "After") << style;
+    parser.abortParse();
+  }
+}
+
+TEST_F(ChapterHtmlSlimParserTest, SmallButVisibleFontSizeIsKept) {
+  const XML_Char* attributes[] = {"style", "font-size:2px", nullptr};
+
+  parser.beginParse();
+  ChapterHtmlSlimParser::startElement(&parser, "p", nullptr);
+  ChapterHtmlSlimParser::startElement(&parser, "span", attributes);
+  ChapterHtmlSlimParser::characterData(&parser, "Tiny ", 5);
+  ChapterHtmlSlimParser::endElement(&parser, "span");
+
+  ASSERT_EQ(parser.currentTextBlock->size(), 1);
+  EXPECT_EQ(parser.currentTextBlock->wordAt(0), "Tiny");
+  parser.abortParse();
+}
+
+TEST_F(ChapterHtmlSlimParserTest, NestedRelativeFontSizeResolvesAgainstParent) {
+  const XML_Char* outer[] = {"style", "font-size:10%", nullptr};
+  const XML_Char* inner[] = {"style", "font-size:50%", nullptr};
+
+  parser.beginParse();
+  ChapterHtmlSlimParser::startElement(&parser, "p", nullptr);
+  ChapterHtmlSlimParser::characterData(&parser, "Before ", 7);
+  ChapterHtmlSlimParser::startElement(&parser, "span", outer);
+  ChapterHtmlSlimParser::startElement(&parser, "span", inner);
+  ChapterHtmlSlimParser::characterData(&parser, "[WATERMARK]", 11);
+  ChapterHtmlSlimParser::endElement(&parser, "span");
+  ChapterHtmlSlimParser::endElement(&parser, "span");
+  ChapterHtmlSlimParser::characterData(&parser, " After ", 7);
+
+  ASSERT_EQ(parser.currentTextBlock->size(), 2);
+  EXPECT_EQ(parser.currentTextBlock->wordAt(0), "Before");
+  EXPECT_EQ(parser.currentTextBlock->wordAt(1), "After");
+  parser.abortParse();
+}
+
+TEST_F(ChapterHtmlSlimParserTest, RelativeFontSizeInLargeParentIsKept) {
+  // 0.06em of an h1 (2em) is about 1.9px: small but visible.
+  const XML_Char* attributes[] = {"style", "font-size:0.06em", nullptr};
+
+  parser.beginParse();
+  ChapterHtmlSlimParser::startElement(&parser, "h1", nullptr);
+  ChapterHtmlSlimParser::startElement(&parser, "span", attributes);
+  ChapterHtmlSlimParser::characterData(&parser, "Tiny ", 5);
+  ChapterHtmlSlimParser::endElement(&parser, "span");
+
+  ASSERT_NE(parser.currentTextBlock, nullptr);
+  ASSERT_EQ(parser.currentTextBlock->size(), 1);
+  EXPECT_EQ(parser.currentTextBlock->wordAt(0), "Tiny");
+  parser.abortParse();
+}
+
 TEST_F(ChapterHtmlSlimParserTest, SmallCapsSpanMarksWordsWithoutChangingText) {
   const XML_Char* attributes[] = {"style", "font-variant: small-caps", nullptr};
   parser.beginParse();

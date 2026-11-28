@@ -1621,8 +1621,14 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     cssStyle.defined.direction = 1;
   }
 
-  // Skip elements with display:none before all fast paths (tables, links, etc.).
-  if (cssStyle.hasDisplay() && cssStyle.display == CssDisplay::None) {
+  // Skip display:none and text resolved to 1px or less (e.g. hidden watermarks) before all fast paths.
+  // The whole subtree is dropped, even children that reset font-size.
+  constexpr float INVISIBLE_FONT_SCALE = 1.0f / 16.0f;
+  const bool invisibleFontSize =
+      cssStyle.hasFontSize() && (cssStyle.fontSize.unit == CssUnit::Rem
+                                     ? cssStyle.fontSize.value
+                                     : self->parentFontScale() * cssStyle.fontSize.value) <= INVISIBLE_FONT_SCALE;
+  if ((cssStyle.hasDisplay() && cssStyle.display == CssDisplay::None) || invisibleFontSize) {
     self->skipUntilDepth = self->depth;
     self->depth += 1;
     return;
@@ -3210,12 +3216,17 @@ bool ChapterHtmlSlimParser::parseAndBuildPages() {
   return finishParse();
 }
 
-void ChapterHtmlSlimParser::applyBlockFontScale(BlockStyle& blockStyle, const CssStyle& cssStyle,
-                                                const char* tagName) const {
+float ChapterHtmlSlimParser::parentFontScale() const {
   float parentScale = blockStyleStack.empty() ? 1.0f : blockStyleStack.back().fontScale;
   for (const auto& entry : inlineStyleStack) {
     if (entry.hasFontScale) parentScale = entry.fontScaleRem ? entry.fontScale : parentScale * entry.fontScale;
   }
+  return parentScale;
+}
+
+void ChapterHtmlSlimParser::applyBlockFontScale(BlockStyle& blockStyle, const CssStyle& cssStyle,
+                                                const char* tagName) const {
+  const float parentScale = parentFontScale();
   float scale = parentScale;
   if (cssStyle.hasFontSize()) {
     scale = cssStyle.fontSize.unit == CssUnit::Rem ? cssStyle.fontSize.value : parentScale * cssStyle.fontSize.value;

@@ -285,6 +285,8 @@ class ChapterHtmlSlimParser {
   void addTableRowSeparator();
   void setCurrentPageVisibleOffset(uint32_t offset);
   void makePages(bool includeLastLine = true, bool paragraphEnd = true);
+  // Font scale inherited from the enclosing block and open inline elements (1.0 = body size).
+  float parentFontScale() const;
   void applyBlockFontScale(BlockStyle& blockStyle, const CssStyle& cssStyle, const char* tagName) const;
   int fontIdForScale(float scale) const;
   // The embedded family's font at `scale` when the book provides it, else fontIdForScale.

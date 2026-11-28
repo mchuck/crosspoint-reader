@@ -90,6 +90,17 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 78
+
+Version 78 preserves the binary layout but rebuilds completed and partial
+sections because invisible text is no longer laid out: elements whose `font-size`
+resolves to 1px or less, including `font-size: 0` (for example hidden watermark
+spans), and elements with `visibility: hidden` or `collapse` are skipped like
+`display: none`, together with their children. Relative sizes (`em`, `%`) are
+resolved against the parent's size. CSS cache version 21 stores
+`visibility: hidden`/`collapse` as `display: none` and keeps `font-size: 0`;
+older CSS caches are rebuilt. Book metadata and reading progress are unchanged.
+
 ### Version 77
 
 The header gains a `publisherFonts` byte after `wordSpacingPercent` (0 off, 1 ignore
