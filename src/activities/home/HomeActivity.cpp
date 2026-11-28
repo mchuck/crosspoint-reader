@@ -348,9 +348,10 @@ void HomeActivity::loop() {
     }
   };
 
-  // Cover grid home splits navigation by button group (see below); the flat
-  // next/previous cycle is for the classic list home only.
-  if (!coverGridUi) {
+  // Cover grid and themes such as Cascade split navigation by button group
+  // (see below); the flat next/previous cycle is for the classic list home only.
+  const bool splitBands = coverGridUi || GUI.homeSplitsCoversAndMenu();
+  if (!splitBands) {
     buttonNavigator.onNext([this, menuCount] {
       selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
       requestUpdate();
@@ -382,12 +383,14 @@ void HomeActivity::loop() {
     return;
   }
 
-  if (coverGridUi) {
-    const int touched = coverGridUi->selectedAction(mappedInput);
-    if (touched >= 0 && touched < menuCount) {
-      selectorIndex = touched;
-      activateSelection();
-      return;
+  if (splitBands) {
+    if (coverGridUi) {
+      const int touched = coverGridUi->selectedAction(mappedInput);
+      if (touched >= 0 && touched < menuCount) {
+        selectorIndex = touched;
+        activateSelection();
+        return;
+      }
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       activateSelection();
@@ -408,10 +411,15 @@ void HomeActivity::loop() {
       selectorIndex = base + idx;
       requestUpdate();
     };
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up},
-                                         [&cycleBand, bookCount] { cycleBand(0, bookCount, -1); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down},
-                                         [&cycleBand, bookCount] { cycleBand(0, bookCount, +1); });
+    // A carousel turns from the book it is showing, and remembers it while the menu is selected.
+    const auto turnCovers = [this, &cycleBand, bookCount](const int dir) {
+      const bool carousel = GUI.homeSplitsCoversAndMenu();
+      if (carousel && selectorIndex >= bookCount && carouselIndex < bookCount) selectorIndex = carouselIndex;
+      cycleBand(0, bookCount, dir);
+      if (carousel && selectorIndex < bookCount) carouselIndex = selectorIndex;
+    };
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [&turnCovers] { turnCovers(-1); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [&turnCovers] { turnCovers(+1); });
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this, &cycleBand] {
       const int bookCount = static_cast<int>(recentBooks.size());
       cycleBand(bookCount, getMenuItemCount() - bookCount, -1);
@@ -530,6 +538,16 @@ void HomeActivity::render(RenderLock&&) {
     freeCoverBuffer();
     coverRendered = false;
   }
+  // Split-band themes centre carouselIndex (owned by loop) and must redraw the
+  // stored cover when a different book is centred.
+  int coverSelector = selectorIndex;
+  if (GUI.homeSplitsCoversAndMenu()) {
+    coverSelector = carouselIndex;
+    if (coverRenderedIndex != coverSelector) {
+      freeCoverBuffer();
+      coverRendered = false;
+    }
+  }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
 
   // Band spans topPadding..homeTopPadding: the cover tile starts at the fixed
@@ -549,8 +567,9 @@ void HomeActivity::render(RenderLock&&) {
   coverRectH = metrics.homeCoverTileHeight;
 
   GUI.drawRecentBookCover(renderer, Rect{content.x, metrics.homeTopPadding, content.width, metrics.homeCoverTileHeight},
-                          recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
+                          recentBooks, coverSelector, coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
+  if (coverRendered) coverRenderedIndex = coverSelector;
 
   // Build menu items dynamically
   std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER),

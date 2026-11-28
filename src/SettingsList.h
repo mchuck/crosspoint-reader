@@ -279,11 +279,47 @@ inline SettingInfo buildDoublePowerButtonSetting() {
       "doublePwrBtn", StrId::STR_CAT_CONTROLS);
 }
 
-inline std::vector<StrId> homeThemeValues() {
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
-                                     StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
-  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;
-  return {VALUES, VALUES + count};
+struct UiThemeOption {
+  StrId label;
+  CrossPointSettings::UI_THEME value;
+};
+
+// Cover Grid needs PSRAM and Cascade needs buttons, so list positions differ by board; the stored
+// value is the UI_THEME id.
+inline std::vector<UiThemeOption> uiThemeOptions() {
+  std::vector<UiThemeOption> options;
+  options.reserve(CrossPointSettings::UI_THEME_COUNT);
+  options.push_back({StrId::STR_THEME_CLASSIC, CrossPointSettings::CLASSIC});
+  options.push_back({StrId::STR_THEME_LYRA, CrossPointSettings::LYRA});
+  options.push_back({StrId::STR_THEME_LYRA_EXTENDED, CrossPointSettings::LYRA_3_COVERS});
+  options.push_back({StrId::STR_THEME_ROUNDEDRAFF, CrossPointSettings::ROUNDEDRAFF});
+  if (UITheme::supportsCoverGrid()) options.push_back({StrId::STR_THEME_COVER_GRID, CrossPointSettings::COVER_GRID});
+  // Cascade's carousel has no touch targets.
+  if (!BoardConfig::hasTouch()) options.push_back({StrId::STR_THEME_CASCADE, CrossPointSettings::CASCADE});
+  return options;
+}
+
+inline SettingInfo buildUiThemeSetting() {
+  std::vector<StrId> labels;
+  labels.reserve(CrossPointSettings::UI_THEME_COUNT);
+  for (const auto& option : uiThemeOptions()) labels.push_back(option.label);
+  return SettingInfo::DynamicEnum(
+      StrId::STR_UI_THEME, std::move(labels),
+      []() -> uint8_t {
+        const auto options = uiThemeOptions();
+        // An unavailable stored theme renders as Lyra.
+        uint8_t lyraIndex = 0;
+        for (size_t i = 0; i < options.size(); ++i) {
+          if (options[i].value == SETTINGS.uiTheme) return static_cast<uint8_t>(i);
+          if (options[i].value == CrossPointSettings::LYRA) lyraIndex = static_cast<uint8_t>(i);
+        }
+        return lyraIndex;
+      },
+      [](uint8_t index) {
+        const auto options = uiThemeOptions();
+        SETTINGS.uiTheme = index < options.size() ? options[index].value : CrossPointSettings::LYRA;
+      },
+      "uiTheme", StrId::STR_CAT_DISPLAY);
 }
 
 using SettingVisitor = void (*)(void* context, SettingInfo& info);
