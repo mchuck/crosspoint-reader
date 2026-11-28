@@ -162,7 +162,8 @@ TEST_F(CssParserTest, CanonicalCacheRoundTripPreservesStyles) {
   ASSERT_EQ(loadCss(writer,
                     "p { text-align: justify; margin-top: 2em; }\n"
                     ".bold { font-weight: bolder; }\n"
-                    ".hidden { display: none; }\n"),
+                    ".hidden { display: none; }\n"
+                    ".invisible { visibility: hidden; }\n"),
             CssParser::ParseResult::Complete);
   ASSERT_TRUE(writer.saveToCache(true));
   EXPECT_EQ(writer.inspectCache(), CssParser::CacheStatus::Complete);
@@ -172,6 +173,7 @@ TEST_F(CssParserTest, CanonicalCacheRoundTripPreservesStyles) {
   EXPECT_EQ(reader.ruleCount(), writer.ruleCount());
   EXPECT_EQ(reader.resolveStyle("span", "bold").fontWeight, CssFontWeight::Bold);
   EXPECT_EQ(reader.resolveStyle("div", "hidden").display, CssDisplay::None);
+  EXPECT_EQ(reader.resolveStyle("span", "invisible").display, CssDisplay::None);
   const CssStyle paragraph = reader.resolveStyle("p", "");
   EXPECT_EQ(paragraph.textAlign, CssTextAlign::Justify);
   EXPECT_FLOAT_EQ(paragraph.marginTop.value, 2.0f);

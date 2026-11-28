@@ -940,7 +940,8 @@ bool CssParser::tryInterpretFontSize(std::string_view val, CssLength& out) {
     }
   }
   float number = 0;
-  if (!tryParseNumber(val.substr(0, unitStart), number) || !(number > 0)) return false;
+  // Zero is kept so the parser can skip invisible (font-size:0) text; layout clamps the scale.
+  if (!tryParseNumber(val.substr(0, unitStart), number) || !(number >= 0)) return false;
 
   // Absolute sizes resolve against the CSS default body size: 16px = 12pt = 1rem.
   const std::string_view unit = val.substr(unitStart);
@@ -1057,6 +1058,13 @@ void CssParser::parseDeclarationIntoStyle(std::string_view decl, CssStyle& style
   } else if (iequalsAscii(name, "display")) {
     style.display = iequalsAscii(value, "none") ? CssDisplay::None : CssDisplay::Block;
     style.defined.display = 1;
+  } else if (iequalsAscii(name, "visibility")) {
+    // Hidden text is never painted; treat it like display:none. Sharing the display slot means a
+    // later display value un-hides it and visibility:visible on a child is not supported.
+    if (iequalsAscii(value, "hidden") || iequalsAscii(value, "collapse")) {
+      style.display = CssDisplay::None;
+      style.defined.display = 1;
+    }
   } else if (iequalsAscii(name, "direction")) {
     if (iequalsAscii(value, "rtl")) {
       style.direction = CssTextDirection::Rtl;
